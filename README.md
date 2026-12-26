@@ -65,3 +65,11 @@ The [production site](https://speed-typerr.vercel.app) uses the Vercel project `
 - Hosted requests require the exact speed-typerr.vercel.app HTTPS origin configured in server.js. Account and ranking refreshes poll every five seconds while visible and idle. Local SQLite uses server-sent events. Browser history, local SQLite accounts and hosted accounts are separate. No local database or account credentials belong in a deployment.
 - For a local PostgreSQL browser regression run `TEST_PG=1 npm run test:browser` after npm ci. This uses an isolated PGlite instance. For an actual PostgreSQL development server set SPEED_POSTGRES=1 and supply a separate TLS-enabled development DATABASE_URL. Never run automated fixture tests against a real database.
 - To publish this workspace to the same project with an authenticated Vercel CLI, use `vercel link --project speed-typer --scope prince5490`, verify the project, then `vercel deploy --prod`. Keep .vercelignore in place. Do not deploy from the older shared branch.
+
+## Owner dashboard
+
+Open the live [owner setup page](https://speed-typerr.vercel.app/#owner-setup) and register or sign in. Confirm the account shown and enter the private one-use code on that page. After activation use **Admin** in the navigation. The owner can search all registered users, filter by mode and duration, and sort their test counts, speed, accuracy, mistakes and latest test. Guest tests stay on the guest device. The dashboard is read-only.
+
+Registration never grants admin access by itself. The server checks a single database owner ID for each admin request. The private setup code expires after seven days and is invalidated atomically when used. No dashboard credentials belong in version control, a URL, or the deployment.
+
+A trusted operator can provision the first setup code locally using `node setup-owner.js`. For the hosted instance run the same command locally with SPEED_POSTGRES=1 and the production DATABASE_URL supplied securely by Vercel. The script writes a mode-0600 file inside the ignored .data folder and stores only the code digest in the database. It refuses to replace an owner or an unexpired code. After activation delete the consumed local code file. When replacing an expired unused code, move its file aside before running the script again.

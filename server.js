@@ -33,7 +33,7 @@ function refresh(...ids) {
   for(const [res,client] of streams) if(ids.includes(client.id)) res.write('data: update\n\n')
 }
 async function session(id) {
-  return await one('SELECT u.id,username,"friendId" FROM sessions s JOIN users u ON u.id=s."user" WHERE hash=? AND expires>?',id,Date.now())
+  return await one('SELECT u.id,username,"friendId", EXISTS(SELECT 1 FROM dashboard_owner WHERE owner_id=u.id) AS admin FROM sessions s JOIN users u ON u.id=s."user" WHERE hash=? AND s.expires>?',id,Date.now())
 }
 if(!postgres) setInterval(async()=>{
   for(const [res,client] of streams) {
@@ -170,7 +170,25 @@ async function finish(user,body) {
 async function api(route,user,body) {
   const id=user.id
   switch(route) {
+    case 'admin': {
+      check(user.admin,'Owner access required.',403)
+      const rows=await all(`SELECT u.id,u.username,r.difficulty,r.duration,
+        COUNT(r.id) AS tests,MAX(r.wpm) AS best,SUM(r.wpm) AS speed,
+        SUM(r.accuracy) AS accuracy,SUM(r.mistakes) AS errors,MAX(r.date) AS latest
+        FROM users u LEFT JOIN results r ON r."user"=u.id
+        GROUP BY u.id,u.username,r.difficulty,r.duration ORDER BY u.id DESC`)
+      return {rows}
+    }
+    case 'claim-owner': {
+      throttle('owner:'+id,5)
+      check(typeof body.code==='string' && /^[a-f0-9]{64}$/.test(body.code),'Invalid setup code.',403)
+      const claimed=await run(`UPDATE dashboard_owner SET owner_id=?,setup_hash=NULL,expires=NULL
+        WHERE slot=1 AND owner_id IS NULL AND setup_hash=? AND expires>?`,id,hash(body.code),Date.now())
+      check(claimed.changes,'Setup code is invalid, expired or already used.',403)
+      return {ok:true}
+    }
     case 'state': return {
+      admin:Boolean(user.admin),
       me:publicUser(user),
       polling:postgres,
       people:(await contacts(id)).map(({id,...person})=>person),
@@ -224,7 +242,7 @@ async function api(route,user,body) {
   }
 }
 
-const assets=new Set(['index.html','style.css','keys.js','keyboard.js','results.js','practice.js','passages.js','social.js','social.css'])
+const assets=new Set(['index.html','style.css','keys.js','keyboard.js','results.js','practice.js','passages.js','social.js','social.css','admin.js'])
 async function handle(req,res) {
   res.setHeader('Cache-Control','no-store')
   res.setHeader('X-Content-Type-Options','nosniff')

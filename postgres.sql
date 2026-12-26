@@ -54,3 +54,13 @@ CREATE TABLE IF NOT EXISTS notifications(
  UNIQUE(recipient,event)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS username_ci ON users(lower(username));
+
+-- A single owner, provisioned outside public registration.
+CREATE TABLE IF NOT EXISTS dashboard_owner(
+ slot INTEGER PRIMARY KEY CHECK(slot=1),
+ owner_id INTEGER UNIQUE REFERENCES users(id),
+ setup_hash TEXT,
+ expires BIGINT,
+ CHECK((owner_id IS NULL AND setup_hash IS NOT NULL AND expires IS NOT NULL)
+    OR (owner_id IS NOT NULL AND setup_hash IS NULL AND expires IS NULL))
+);

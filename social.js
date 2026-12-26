@@ -2,7 +2,7 @@
 let player=null, race=null, loadingRace=false, generation=0, socialPage='', stream
 let sessionReady=false, syncing=0, boardVersion=0, submitting=false
 let filters={difficulty:'Easy',duration:30,period:'all'}
-const titles={board:'Leaderboard',friends:'Friends',profile:'Profile',login:'Login',signup:'Create account'}
+const titles={admin:'Admin dashboard',owner:'Owner setup',board:'Leaderboard',friends:'Friends',profile:'Profile',login:'Login',signup:'Create account'}
 function notice(text='') {
   $('notice').textContent=text
   $('notice').hidden=!text
@@ -26,6 +26,8 @@ function markNav(page) {
   }
 }
 function accountNav() {
+  $('adminTab').hidden=!player?.admin
+  if(socialPage==='admin' && !player?.admin) reset(false)
   $('account').textContent=player?'Logout':'Login'
   $('account').dataset.page=player?'logout':'login'
   const n=player?.activity.filter(a=>!a.seen).length || 0
@@ -119,6 +121,7 @@ async function bootAccount() {
     if(player) reset(false)
   } catch { notice('Accounts are offline. Guest practice is available.') }
   finally { sessionReady=true }
+  openOwnerLink()
 }
 function button(label,fn,style='') {
   const b=document.createElement('button')
@@ -165,6 +168,7 @@ function go(page) {
   }
   notice()
   if(page==='practice') return reset()
+  if(page==='admin' && !player?.admin) return notice('Owner access required.')
   if(page==='logout') {
     request('logout').then(()=>location.reload()).catch(error=>{ reset(false); notice(error.message) })
     return
@@ -176,6 +180,8 @@ function go(page) {
   $('socialTitle').focus({preventScroll:true})
   const body=$('socialBody')
   body.replaceChildren()
+  if(page==='admin') return renderAdmin()
+  if(page==='owner') return ownerSetup()
   if(page==='login'||page==='signup') return renderLogin(page==='signup')
   if(!player) {
     const reason={board:'Compare your verified scores with accepted friends.',friends:'Get a Friend ID, send requests and see friends’ records.',profile:'Keep your personal records and history across devices.'}

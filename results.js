@@ -3,6 +3,10 @@ const unsaved = []
 const modes = ['Easy','Medium','Hard']
 const dateFormat = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'})
 function showPage(page) {
+  if(page!=='social' && (socialPage==='admin' || socialPage==='owner')) {
+    $('socialBody').replaceChildren()
+    socialPage=''
+  }
   for (const id of ['practice','results','historyPage','social']) $(id).hidden = id !== page
   markNav(page==='social' ? socialPage : 'practice')
   document.querySelector('.audio-controls').hidden = page !== 'practice'

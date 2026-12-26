@@ -2,7 +2,8 @@ const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 const fixture=require('./fixture')
 ;(async()=>{
-  const app=await fixture(18982)
+  const ownerCode=process.env.TEST_PG==='1'?require('node:crypto').randomBytes(32).toString('hex'):null
+  const app=await fixture(18982,ownerCode)
   let browser
   try {
     browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome'})
@@ -75,6 +76,29 @@ const fixture=require('./fixture')
     await a.waitForFunction(()=>sessionReady && player && race)
     assert.equal(await a.evaluate(()=>loadTests().length),1)
     assert.equal(await a.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith(testPrefix)).length),0)
+    if(ownerCode) {
+      assert(!await b.isVisible('#adminTab'))
+      assert(!await g.isVisible('#adminTab'))
+      await a.goto(app.origin+'/#owner-setup')
+      await a.fill('#ownerSetup input',ownerCode)
+      await a.click('#ownerSetup button')
+      await a.waitForSelector('#admin tbody tr')
+      assert.equal(await a.locator('#admin tbody tr').count(),2)
+      assert.match(await a.innerText('#adminStats'),/28/)
+      await a.fill('#userSearch','Cedar')
+      assert.equal(await a.locator('#admin tbody tr').count(),1)
+      await a.selectOption('#adminTime','60')
+      assert.match(await a.innerText('#userRows'),/No tests/)
+      await a.selectOption('#adminTime','15')
+      await a.fill('#userSearch','')
+      for(const width of [375,1280]){
+        await a.setViewportSize({width,height:800})
+        assert(await a.evaluate(()=>document.documentElement.scrollWidth===innerWidth))
+        if(process.env.SCREENSHOTS)await a.screenshot({path:process.env.SCREENSHOTS+'/admin'+width+'.png',fullPage:true})
+      }
+      await nav(a,'Typing Test')
+      await a.waitForFunction(()=>!!race)
+    }
     await a.click('#theme')
     await a.selectOption('#switchSound','soft')
     await a.keyboard.type('a')
