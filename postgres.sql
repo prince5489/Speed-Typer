@@ -64,3 +64,5 @@ CREATE TABLE IF NOT EXISTS dashboard_owner(
  CHECK((owner_id IS NULL AND setup_hash IS NOT NULL AND expires IS NOT NULL)
     OR (owner_id IS NOT NULL AND setup_hash IS NULL AND expires IS NULL))
 );
+
+ALTER TABLE results ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT 'en' CHECK(language IN ('en','hi'));

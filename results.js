@@ -41,7 +41,7 @@ function bestFor(tests,mode) {
   return tests.reduce((best,t)=>t.difficulty===mode && better(t,best) ? t : best,null)
 }
 function showResult(test,fresh=false,failed=false) {
-  let best = bestFor(loadTests().filter(t=>t.duration===test.duration),test.difficulty)
+  let best = bestFor(loadTests().filter(t=>t.duration===test.duration && (t.language||"en")===(test.language||"en")),test.difficulty)
   const record = fresh && (player ? test.record : better(test,best))
   if (fresh && !player) {
     try { localStorage.setItem(testPrefix+test.date,JSON.stringify(test)) }
@@ -49,7 +49,7 @@ function showResult(test,fresh=false,failed=false) {
   }
   if (!failed && better(test,best)) best = test
   showPage('results')
-  $('testInfo').textContent = [test.difficulty,test.duration+'s',dateFormat.format(test.date)].join(' · ')
+  $('testInfo').textContent = [(test.language==='hi'?'हिन्दी · ':'')+test.difficulty,test.duration+'s',dateFormat.format(test.date)].join(' · ')
   $('finalSpeed').textContent = test.wpm+' WPM'
   $('finalAccuracy').textContent = test.accuracy+'%'
   $('finalErrors').textContent = test.mistakes
@@ -60,6 +60,7 @@ function showResult(test,fresh=false,failed=false) {
     : test.difficulty+' '+test.duration+'s best · '+best.wpm+' WPM at '+best.accuracy+'% accuracy'
   chart($('timeline'),test.timeline,'During the test',i=>(i+1)+'s')
   $('again').onclick = () => {
+    language=test.language||'en'
     difficulty = test.difficulty
     markDifficulty()
     duration = test.duration
@@ -71,7 +72,8 @@ function showResult(test,fresh=false,failed=false) {
 
 function showHistory() {
   showPage('historyPage')
-  const tests = loadTests()
+  $('historyLanguage').value=language
+  let tests
   function drawBests() {
   $('bests').replaceChildren()
   for (const mode of modes) {
@@ -86,6 +88,7 @@ function showHistory() {
   }
   let limit = 10
   function render() {
+    tests=loadTests().filter(t=>(t.language||'en')===$('historyLanguage').value)
     drawBests()
     const filtered = tests.filter(t=>(!$('modeFilter').value || t.difficulty===$('modeFilter').value) &&
       (!$('timeFilter').value || t.duration+'s'===$('timeFilter').value))
@@ -110,7 +113,7 @@ function showHistory() {
     $('more').hidden = limit >= filtered.length
     $('count').textContent = filtered.length+' '+(filtered.length===1?'test':'tests')+(player?' · '+player.me.username:' · This browser')
   }
-  $('modeFilter').onchange = $('timeFilter').onchange = () => { limit=10; render() }
+  $('historyLanguage').onchange = $('modeFilter').onchange = $('timeFilter').onchange = () => { limit=10; render() }
   $('more').onclick = () => { limit+=10; render() }
   render()
   $('practiceLink').focus({preventScroll:true})

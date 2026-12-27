@@ -1,6 +1,31 @@
 const $ = id => document.getElementById(id)
 const entry = $('entry'), passage = $('passage'), area = $('area')
-let difficulty = 'Easy'
+let difficulty = 'Easy', language='en'
+let expected=[],matches=[],composing=false
+const builtIn=()=>language==='hi' && $('inputLayout').value==='builtIn'
+function setupLanguage() {
+  $('language').value=language
+  $('hindiTools').hidden=language!=='hi'
+  passage.lang=entry.lang=language
+  composing=false
+  $('composing').textContent=''
+  displayHindiKeys(builtIn())
+  $('hindiHint').textContent=builtIn()?'दूसरे अक्षर देखने के लिए Shift दबाएँ।':'अपने डिवाइस पर हिन्दी कीबोर्ड चुनें।'
+}
+$('language').onchange=()=>{
+  if(!player?.hindi) return
+  language=$('language').value
+  try {localStorage.setItem('speedtyper.language.'+player.me.friendId,language)} catch {}
+  reset()
+}
+$('inputLayout').onchange=()=>{
+  setupLanguage()
+  entry.focus({preventScroll:true})
+}
+document.addEventListener('keyup',e=>{
+  if(builtIn() && e.key==='Shift') displayHindiKeys(true)
+})
+window.addEventListener('blur',()=>{if(builtIn()) displayHindiKeys(true)})
 function setTheme(dark) {
   document.documentElement.classList.toggle('dark',dark)
   $('theme').setAttribute('aria-pressed',dark)
@@ -108,15 +133,22 @@ const caret = document.createElement('span')
 caret.id = 'caret'
 function appendWords() {
   const batch = race ? race.words.splice(0,60) : makeBatch(difficulty)
+  const segmenter=language==='hi'?new Intl.Segmenter('hi',{granularity:'grapheme'}):null
   for (const word of batch) {
     const group = document.createElement('span')
     group.className = 'word'
-    for (const char of word + ' ') {
+    const text=word+' '
+    const glyphs=segmenter?Array.from(segmenter.segment(text),part=>part.segment):text
+    for (const char of glyphs) {
       const span = document.createElement('span')
       span.textContent = char
       span.className = 'letter'
       group.append(span)
-      letters.push(span)
+      // Keep combining marks in a single shaped glyph, while scoring each code point.
+      for (const point of char) {
+        letters.push(span)
+        expected.push(point)
+      }
     }
     passage.append(group)
   }
@@ -169,7 +201,7 @@ function update() {
   clearInterval(interval)
   finished = true
   clearKeys()
-  const result={date:Date.now(),difficulty,duration,wpm,accuracy,mistakes,timeline}
+  const result={date:Date.now(),language,difficulty,duration,wpm,accuracy,mistakes,timeline}
   if (race) submitRace(race,result)
   else showResult(result,true)
 }
@@ -181,6 +213,9 @@ function reset(focus = true) {
   finished = false
   attempts = mistakes = correct = position = 0
   letters = []
+  expected=[]
+  matches=[]
+  setupLanguage()
   passage.replaceChildren(caret)
   lastLine = undefined
   clearKeys()
@@ -191,7 +226,15 @@ function reset(focus = true) {
   update()
   if (focus) entry.focus({preventScroll:true})
 }
-function type(char,code) {
+function paint(index) {
+  const glyph=letters[index]
+  let first=index
+  while(first>0 && letters[first-1]===glyph) first--
+  const end=first+[...glyph.textContent].length
+  const wrong=matches.slice(first,end).includes(false)
+  glyph.className=wrong?'letter bad':position>=end?'letter good':'letter'
+}
+function type(char,code,audible=true) {
   const deleting = char === 'Backspace'
   if (finished || loadingRace || $('practice').hidden) return
   if (deleting && !position) return flashKey(char,code)
@@ -208,20 +251,20 @@ function type(char,code) {
   sample(elapsed)
   letters[position].classList.remove('current')
   if (deleting) {
-    const last = letters[--position]
-    if (last.classList.contains('good')) correct--
-    last.className = 'letter'
+    position--
+    if (matches.pop()) correct--
+    paint(position)
   } else {
-    const letter = letters[position++]
-    const match = char === letter.textContent
+    const match = char === expected[position++]
+    matches.push(match)
     attempts++
     if (match) correct++
     else mistakes++
-    letter.classList.add(match ? 'good' : 'bad')
+    paint(position-1)
   }
   showCaret()
   update()
-  play(char)
+  if(audible) play(char)
   flashKey(char,code)
 }
 document.addEventListener('keydown', event => {
@@ -229,33 +272,58 @@ document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && event.target.tagName!=='SELECT') reset()
     return
   }
-  if (submitting || event.target === switchSound) return
+  if (submitting || event.target.tagName==='SELECT') return
+  if (builtIn() && event.key==='Shift') displayHindiKeys(true,true)
   if (!finished && event.key !== 'Backspace' && event.key.length > 1 && event.key !== 'Escape') {
     flashKey(event.key,event.code)
   }
-  if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return
+  if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || composing || event.keyCode===229) return
   if (event.key === 'Escape') {
     reset()
     return flashKey(event.key,event.code)
   }
   if (finished || (event.target.closest('button') && event.key === ' ')) return
+  if(language==='hi' && !builtIn() && event.key!=='Backspace') {
+    if(event.key.length===1 || event.key==='Process') {
+      entry.focus({preventScroll:true})
+      flashKey(event.key,event.code)
+    }
+    return
+  }
   if (event.key === 'Backspace' || event.key.length === 1) {
     event.preventDefault()
     entry.focus({preventScroll:true})
-    type(event.key,event.code)
+    const mapping=builtIn() && hindiKeys.get(event.code)
+    const key=mapping?(event.shiftKey?mapping.shift:mapping.base):event.key
+    if(key==='Backspace') type(key,event.code)
+    else commitText(key,event.code)
   }
 })
+function commitText(text,code) {
+  const chars=[...(language==='hi'?text.normalize('NFC').replace(/[\u200c\u200d]/g,''):text)]
+  chars.forEach((char,i)=>type(char,code,i===0))
+}
+entry.addEventListener('compositionstart',()=>{composing=true})
+entry.addEventListener('compositionupdate',event=>{if(language==='hi') $('composing').textContent=event.data})
+entry.addEventListener('compositionend',event=>{
+  if(!composing) return
+  composing=false
+  $('composing').textContent=''
+  entry.value=''
+  if(event.data) commitText(event.data)
+})
 entry.onbeforeinput = event => {
+  if (event.isComposing || composing) return
   if (event.inputType === 'deleteContentBackward') {
     event.preventDefault()
     type('Backspace')
+  } else if(event.inputType==='insertFromPaste' || event.inputType==='insertFromDrop') {
+    event.preventDefault()
   }
 }
 entry.oninput = event => {
-  if (event.isComposing) return
-  if (event.inputType === 'insertText' || event.inputType === 'insertCompositionText') {
-    for (const c of entry.value) type(c)
-  }
+  if (event.isComposing || composing) return
+  if (event.inputType==='insertText' || event.inputType==='insertReplacementText') commitText(entry.value)
   entry.value = ''
 }
 entry.onpaste = event => event.preventDefault()

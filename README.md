@@ -73,3 +73,9 @@ Open the live [owner setup page](https://speed-typerr.vercel.app/#owner-setup) a
 Registration never grants admin access by itself. The server checks a single database owner ID for each admin request. The private setup code expires after seven days and is invalidated atomically when used. No dashboard credentials belong in version control, a URL, or the deployment.
 
 A trusted operator can provision the first setup code locally using `node setup-owner.js`. For the hosted instance run the same command locally with SPEED_POSTGRES=1 and the production DATABASE_URL supplied securely by Vercel. The script writes a mode-0600 file inside the ignored .data folder and stores only the code digest in the database. It refuses to replace an owner or an unexpired code. After activation delete the consumed local code file. When replacing an expired unused code, move its file aside before running the script again.
+
+## Hindi practice
+
+The designated account receives a language selector after signing in. It starts in Hindi and remembers the last language chosen on that device. Use a device Hindi input method or choose the built-in layout on a physical keyboard and hold Shift for alternate characters. Hindi tests use the existing timer and normalized Unicode code points for scoring. The passage groups vowel signs and conjuncts visually. Hindi history and personal records are separate from English and excluded from the shared English leaderboard. Existing scores default to English.
+
+Run `TEST_PG=1 node test/hindi.js` to exercise the input and saved-score flow using isolated test data.

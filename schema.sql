@@ -35,6 +35,7 @@ CREATE INDEX IF NOT EXISTS active ON challenges(user,started);
 CREATE TABLE IF NOT EXISTS results(
  id INTEGER PRIMARY KEY,
  challenge TEXT NOT NULL UNIQUE,
+ language TEXT NOT NULL DEFAULT 'en' CHECK(language IN ('en','hi')),
  user INTEGER NOT NULL REFERENCES users,
  difficulty TEXT NOT NULL CHECK(difficulty IN ('Easy','Medium','Hard')),
  duration INTEGER NOT NULL CHECK(duration IN (15,30,60,120)),

@@ -11,6 +11,8 @@ function replay(challenge,events,now) {
   const age = now-started, limit = duration*1000
   check(started && age >= limit-500 && age <= limit+30000,'Test timing could not be verified. Please retry.',422)
   check(Array.isArray(events) && events.length && events.length<=duration*32,'Invalid keystroke count.',422)
+  // A Hindi IME can commit a whole word in one input event.
+  const burst=/^[\u0900-\u097f]/u.test(passage)?24:7
   let correct=0, mistakes=0, attempts=0, previous=-1
   const typed=[], timeline=[]
   function sample(ms) {
@@ -22,7 +24,7 @@ function replay(challenge,events,now) {
     check(Array.isArray(event) && event.length===2,'Invalid keystroke.')
     const [t,key]=event
     check(Number.isInteger(t) && t>=previous && t>=0 && t<limit && (i || t===0),'Invalid key timing.',422)
-    check(i<7 || t-events[i-7][0]>=95,'Input burst too fast to verify.',422)
+    check(i<burst || t-events[i-burst][0]>=95,'Input burst too fast to verify.',422)
     check(i<32 || t-events[i-32][0]>=1000,'Input rate too high.',422)
     previous=t
     sample(t)

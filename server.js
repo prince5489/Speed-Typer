@@ -6,6 +6,8 @@ const crypto = require('node:crypto')
 const scrypt = require('node:util').promisify(crypto.scrypt)
 const {all,one,run,transaction,init,postgres}=require('./database')
 const makeBatch = require('./passages')
+const hindiBatch = require('./hindi')
+const canUseHindi = user => user.username.toLowerCase()==='sat'
 const {check,validateMode,replay} = require('./scoring')
 const host = process.env.HOST || '127.0.0.1'
 const port = Number(process.env.PORT || 8765)
@@ -118,9 +120,9 @@ async function changeFriend(user,other,action) {
   }
   return {ok:true}
 }
-async function best(id,mode,seconds,since=0,before=Number.MAX_SAFE_INTEGER) {
-  return await one(`SELECT wpm,accuracy,date FROM results WHERE "user"=? AND difficulty=? AND duration=? AND date>=? AND id<CAST(? AS BIGINT)
-    ORDER BY wpm DESC,accuracy DESC,date,id LIMIT 1`,id,mode,seconds,since,before)
+async function best(id,mode,seconds,since=0,before=Number.MAX_SAFE_INTEGER,language='en') {
+  return await one(`SELECT wpm,accuracy,date FROM results WHERE "user"=? AND difficulty=? AND duration=? AND date>=? AND id<CAST(? AS BIGINT) AND language=?
+    ORDER BY wpm DESC,accuracy DESC,date,id LIMIT 1`,id,mode,seconds,since,before,language)
 }
 const beats=(score,old)=>!old || score.wpm>old.wpm || (score.wpm===old.wpm && score.accuracy>old.accuracy)
 async function board(user,body) {
@@ -131,7 +133,7 @@ async function board(user,body) {
   const group=[user,...await friends(user.id)]
   // Compare the same group immediately before its latest qualifying result.
   const ids=group.map(u=>u.id)
-  const latest=(await one('SELECT max(id) AS n FROM results WHERE "user" IN ('+ids.map(()=>'?').join(',')+') AND difficulty=? AND duration=? AND date>=?',...ids,difficulty,duration,since)).n || 0
+  const latest=(await one('SELECT max(id) AS n FROM results WHERE "user" IN ('+ids.map(()=>'?').join(',')+') AND difficulty=? AND duration=? AND date>=? AND language=\'en\'',...ids,difficulty,duration,since)).n || 0
   async function ranking(before) {
     return (await Promise.all(group.map(async u=>({...publicUser(u),...await best(u.id,difficulty,duration,since,before)}))))
       .sort((a,b)=>(b.wpm??-1)-(a.wpm??-1) || b.accuracy-a.accuracy || a.date-b.date || a.username.localeCompare(b.username))
@@ -148,14 +150,16 @@ async function finish(user,body) {
   const date=Date.now()
   const score=replay(test,body.events,date)
   const {difficulty,duration}=test
-  const old=await best(user.id,difficulty,duration)
+  const language=/^[\u0900-\u097f]/u.test(test.passage)?'hi':'en'
+  if(language==='hi') check(canUseHindi(user),'Hindi is unavailable for this account.',403)
+  const old=await best(user.id,difficulty,duration,0,undefined,language)
   const record=beats(score,old)
-  const result=await run('INSERT INTO results(challenge,"user",difficulty,duration,wpm,accuracy,mistakes,date,timeline,record) VALUES(?,?,?,?,?,?,?,?,?,?)',
-    test.id,user.id,difficulty,duration,score.wpm,score.accuracy,score.mistakes,date,JSON.stringify(score.timeline),Number(record))
+  const result=await run('INSERT INTO results(challenge,"user",difficulty,duration,wpm,accuracy,mistakes,date,timeline,record,language) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+    test.id,user.id,difficulty,duration,score.wpm,score.accuracy,score.mistakes,date,JSON.stringify(score.timeline),Number(record),language)
   await run('DELETE FROM challenges WHERE id=?',test.id)
-  const group=await friends(user.id), overtook=[]
+  const group=language==='hi'?[]:await friends(user.id), overtook=[]
   if(record) {
-    const label=difficulty+' · '+duration+'s'
+    const label=(language==='hi'?'Hindi · ':'')+difficulty+' · '+duration+'s'
     const message=user.username+' set a new '+label+' record with '+score.wpm+' WPM and '+score.accuracy+'% accuracy.'
     for(const friend of group) {
       const rival=await best(friend.id,difficulty,duration)
@@ -165,7 +169,7 @@ async function finish(user,body) {
     }
     await notify(user.id,user.id,'record:'+result.lastInsertRowid,message+(overtook.length?' You moved up the leaderboard!':''))
   }
-  return {response:{...score,difficulty,duration,date,record,overtook},targets:[user.id,...group.map(f=>f.id)]}
+  return {response:{...score,language,difficulty,duration,date,record,overtook},targets:[user.id,...group.map(f=>f.id)]}
 }
 async function api(route,user,body) {
   const id=user.id
@@ -189,11 +193,12 @@ async function api(route,user,body) {
     }
     case 'state': return {
       admin:Boolean(user.admin),
+      hindi:canUseHindi(user),
       me:publicUser(user),
       polling:postgres,
       people:(await contacts(id)).map(({id,...person})=>person),
       activity:await all('SELECT id,message,date,seen FROM notifications WHERE recipient=? ORDER BY id DESC LIMIT 60',id),
-      tests:(await all('SELECT difficulty,duration,wpm,accuracy,mistakes,date,timeline FROM results WHERE "user"=? ORDER BY date DESC',id))
+      tests:(await all('SELECT language,difficulty,duration,wpm,accuracy,mistakes,date,timeline FROM results WHERE "user"=? ORDER BY date DESC',id))
         .map(t=>({...t,timeline:JSON.parse(t.timeline)}))
     }
     case 'read':
@@ -214,8 +219,11 @@ async function api(route,user,body) {
     case 'prepare': {
       throttle('prepare:'+id,60)
       validateMode(body.difficulty,body.duration)
+      const language=body.language??'en'
+      check(language==='en' || (language==='hi' && canUseHindi(user)),'Language unavailable for this account.',403)
+      const generate=language==='hi'?hindiBatch:makeBatch
       const text=[]
-      while(text.length<1050) text.push(...makeBatch(body.difficulty))
+      while(text.length<1050) text.push(...generate(body.difficulty))
       const challenge=random(), passage=text.join(' ')+' '
       await run('DELETE FROM challenges WHERE created<? AND (started IS NULL OR started<?)',Date.now()-3600000,Date.now()-180000)
       await run('DELETE FROM sessions WHERE expires<=?',Date.now())

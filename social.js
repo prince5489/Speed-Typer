@@ -26,6 +26,7 @@ function markNav(page) {
   }
 }
 function accountNav() {
+  $('language').hidden=$('historyLanguage').hidden=!player?.hindi
   $('adminTab').hidden=!player?.admin
   if(socialPage==='admin' && !player?.admin) reset(false)
   $('account').textContent=player?'Logout':'Login'
@@ -40,12 +41,13 @@ function prepareRace() {
   loadingRace=!!player
   if(!player) return showCaret()
   $('status').textContent='Loading ranked test…'
-  request('prepare',{difficulty,duration}).then(({id,passage})=>{
+  request('prepare',{difficulty,duration,language}).then(({id,passage})=>{
     if(version!==generation) return
     race={id,words:passage.trim().split(' '),events:[]}
     loadingRace=false
     showCaret()
-    $('status').textContent='Ranked · '+player.me.username
+    $('status').textContent=(language==='hi'?'हिन्दी अभ्यास · ':'Ranked · ')+player.me.username
+    if(language==='hi' && !$('practice').hidden) entry.focus({preventScroll:true})
   }).catch(error=>{
     if(version!==generation) return
     $('status').textContent='Test unavailable · Restart to retry'
@@ -118,6 +120,12 @@ async function bootAccount() {
   if(location.protocol==='file:') { sessionReady=true; return }
   try {
     await syncAccount(true)
+    if(player?.hindi) {
+      language='hi'
+      try {
+        if(localStorage.getItem('speedtyper.language.'+player.me.friendId)==='en') language='en'
+      } catch {}
+    }
     if(player) reset(false)
   } catch { notice('Accounts are offline. Guest practice is available.') }
   finally { sessionReady=true }
@@ -230,7 +238,7 @@ function renderProfile() {
   body.replaceChildren(identity(player.me),friendIdBlock(),stats,node('h2','Recent tests'))
   if(!tests.length) body.append(node('p','Complete a test to start your account history.'))
   for(const t of tests.slice(0,5)) {
-    body.append(button(t.difficulty+' · '+t.duration+'s · '+t.wpm+' WPM · '+t.accuracy+'% · '+dateFormat.format(t.date),()=>showResult(t),'recent'))
+    body.append(button((t.language==='hi'?'हिन्दी · ':'')+t.difficulty+' · '+t.duration+'s · '+t.wpm+' WPM · '+t.accuracy+'% · '+dateFormat.format(t.date),()=>showResult(t),'recent'))
   }
   body.append(button('Full history →',showHistory,'primary'))
 }

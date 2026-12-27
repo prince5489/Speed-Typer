@@ -39,6 +39,9 @@
 <main id="practice">
   <div class="controls">
     <h1>Typing practice</h1>
+    <select id="language" hidden aria-label="Typing language">
+      <option value="hi">हिन्दी</option><option value="en">English</option>
+    </select>
     <div id="difficulty" role="group" aria-label="Difficulty">
       <button title="Short lowercase words">Easy</button>
       <button title="Longer words and capital letters">Medium</button>
@@ -49,6 +52,14 @@
     </div>
   </div>
   <section>
+    <div id="hindiTools" hidden>
+      <select id="inputLayout" aria-label="Hindi keyboard">
+        <option value="device">Device Hindi keyboard</option>
+        <option value="builtIn">Built-in Hindi keyboard</option>
+      </select>
+      <span id="hindiHint" lang="hi"></span>
+      <output id="composing" lang="hi"></output>
+    </div>
     <div class="stats">
       <div><small>Time left</small><b id="timer">30s</b></div>
       <div><small>WPM</small><b id="speed">0</b></div>
@@ -87,6 +98,7 @@
     <div id="bests" class="metrics"></div>
     <div class="filters">
       <h2>Progress</h2>
+      <select hidden id="historyLanguage" aria-label="History language"><option value="hi">हिन्दी</option><option value="en">English</option></select>
       <select id="modeFilter" aria-label="Filter by difficulty"><option value="">All modes</option><option>Easy</option><option>Medium</option><option>Hard</option></select>
       <select id="timeFilter" aria-label="Filter by duration"><option value="">All times</option><option>15s</option><option>30s</option><option>60s</option><option>120s</option></select>
     </div>

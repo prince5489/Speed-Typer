@@ -12,6 +12,9 @@ if(!postgres) {
   if(file!==':memory:') fs.mkdirSync(path.dirname(file),{recursive:true})
   sqlite=new (require('node:sqlite').DatabaseSync)(file)
   sqlite.exec(fs.readFileSync(path.join(__dirname,'schema.sql'),'utf8'))
+  if(!sqlite.prepare('PRAGMA table_info(results)').all().some(col=>col.name==='language')) {
+    sqlite.exec("ALTER TABLE results ADD COLUMN language TEXT NOT NULL DEFAULT 'en' CHECK(language IN ('en','hi'))")
+  }
 } else if(embedded) {
   pool=new (require('@electric-sql/pglite').PGlite)()
 } else {

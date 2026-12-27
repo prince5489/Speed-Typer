@@ -68,3 +68,26 @@ function flashKey(char,code) {
     releases.delete(key)
   },78))
 }
+
+// Optional key pairs for devices with a Latin hardware keyboard.
+const hindiKeys=new Map()
+function addHindiRow(codes,base,shift) {
+  codes.forEach((code,i)=>{
+    const face=physicalKeys.get(code).firstElementChild
+    hindiKeys.set(code,{base:base[i],shift:shift[i],label:face.textContent,style:face.className})
+  })
+}
+const codesFor=letters=>[...letters].map(c=>'Key'+c)
+addHindiRow([...codesFor('QWERTYUIOP'),'BracketLeft','BracketRight'],
+  [...'ौैाीूबहगदजड़'],[...'औऐआईऊभङघधझढञ'])
+addHindiRow([...codesFor('ASDFGHJKL'),'Semicolon','Quote'],[...'ोे्िुपरकतचट'],[...'ओएअइउफऱखथछठ'])
+addHindiRow([...codesFor('ZXCVBNM'),'Comma','Period','Slash'],[...'ॉंमनवलस,।य'],[...'ऑँणऩऴळशष?य़'])
+addHindiRow(['Minus','Equal','Backslash'],['-','ृ','ॅ'],['ः','ऋ','ऍ'])
+function displayHindiKeys(active,shift=false) {
+  for(const [code,mapping] of hindiKeys) {
+    const face=physicalKeys.get(code).firstElementChild
+    const glyph=shift?mapping.shift:mapping.base
+    face.textContent=active?(/^\p{M}/u.test(glyph)?'◌':'')+glyph:mapping.label
+    face.className=active?'hindiKey':mapping.style
+  }
+}
